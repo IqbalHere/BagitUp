@@ -1,18 +1,9 @@
 import { GroqService } from './groqService'
 import { GoogleGenerativeAI } from '@google/generative-ai'
-import { Redis } from '@upstash/redis'
-import crypto from 'crypto'
 
 // Initialize Gemini AI (fallback)
 const genAI = process.env.GEMINI_API_KEY
   ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
-  : null
-
-const redis = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
-  ? new Redis({
-      url: process.env.UPSTASH_REDIS_REST_URL,
-      token: process.env.UPSTASH_REDIS_REST_TOKEN,
-    })
   : null
 
 interface TripDetails {
@@ -26,52 +17,6 @@ interface TripDetails {
 }
 
 export class RecommendationService {
-  /**
-   * Generate a cache key from trip details
-   */
-  private static generateCacheKey(tripDetails: TripDetails): string {
-    const dataString = JSON.stringify({
-      destination: tripDetails.destination.toLowerCase().trim(),
-      duration: tripDetails.duration,
-      climate: tripDetails.climate,
-      activities: tripDetails.activities?.sort(),
-      budget: tripDetails.budget,
-      travelStyle: tripDetails.travelStyle,
-    })
-    return `trip:recommendation:${crypto.createHash('md5').update(dataString).digest('hex')}`
-  }
-
-  /**
-   * Get recommendations from cache
-   */
-  private static async getFromCache(cacheKey: string): Promise<string | null> {
-    if (!redis) return null
-
-    try {
-      const cached = await redis.get(cacheKey)
-      if (cached) {
-        console.log(`✅ Cache hit for key: ${cacheKey}`)
-        return cached as string
-      }
-    } catch (error) {
-      console.error('Redis cache read error:', error)
-    }
-    return null
-  }
-
-  /**
-   * Store recommendations in cache
-   */
-  private static async storeInCache(cacheKey: string, data: string, ttl: number = 86400): Promise<void> {
-    if (!redis) return
-
-    try {
-      await redis.set(cacheKey, data, { ex: ttl }) // 24 hours default TTL
-      console.log(`✅ Cached result for key: ${cacheKey} (TTL: ${ttl}s)`)
-    } catch (error) {
-      console.error('Redis cache write error:', error)
-    }
-  }
 
   /**
    * Build the AI prompt for trip recommendations
@@ -243,34 +188,16 @@ ${prompt}`
    */
   public static async getTripRecommendations(tripDetails: TripDetails): Promise<{
     recommendations: string
-    cacheKey: string
     fromCache: boolean
   }> {
-    // Generate cache key
-    const cacheKey = this.generateCacheKey(tripDetails)
-
-    // Try to get from cache first
-    const cachedResult = await this.getFromCache(cacheKey)
-    if (cachedResult) {
-      return {
-        recommendations: cachedResult,
-        cacheKey,
-        fromCache: true,
-      }
-    }
-
     // Build prompt
     const prompt = this.buildPrompt(tripDetails)
 
     // Call AI (Groq or Gemini)
     const aiResponse = await this.callAI(prompt)
 
-    // Cache the result
-    await this.storeInCache(cacheKey, aiResponse)
-
     return {
       recommendations: aiResponse,
-      cacheKey,
       fromCache: false,
     }
   }
@@ -285,14 +212,11 @@ ${prompt}`
     category: string
   }> {
     try {
-      // If already an array (from cache), return it
       if (Array.isArray(aiResponse)) {
         return aiResponse
       }
 
-      // If it's a string, try to parse it
       if (typeof aiResponse === 'string') {
-        // Try to extract JSON from the response
         const jsonMatch = aiResponse.match(/\[[\s\S]*\]/)
         if (!jsonMatch) {
           throw new Error('No JSON array found in response')
@@ -302,7 +226,6 @@ ${prompt}`
         return items
       }
 
-      // Otherwise return empty array
       console.warn('Unexpected aiResponse type:', typeof aiResponse)
       return []
     } catch (error) {
@@ -318,7 +241,7 @@ ${prompt}`
     return {
       groq: GroqService.isAvailable(),
       gemini: !!genAI,
-      redis: !!redis,
+      redis: false,
     }
   }
 }

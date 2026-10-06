@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useTrip } from '@/lib/context/TripContext'
+import Link from 'next/link'
+import Image from 'next/image'
 
 interface Activity {
   time: string
@@ -25,45 +27,53 @@ interface ItineraryDay {
   meals: Meals
 }
 
-interface ItineraryResponse {
-  destination: string
-  totalDays: number
-  itinerary: ItineraryDay[]
-  overview: string
-  tips: string[]
-}
-
 export default function PlannerPage() {
-  const { trip, getDurationInDays } = useTrip()
-  const [itinerary, setItinerary] = useState<ItineraryDay[]>([])
-  const [tips, setTips] = useState<string[]>([])
-  const [overview, setOverview] = useState<string>('')
-  const [loading, setLoading] = useState(true)
+  const { trip, getDurationInDays, getCachedItinerary, setCachedItinerary, getCachedCityInfo } = useTrip()
+  
+  const initialCache = getCachedItinerary()
+  const cachedCity = getCachedCityInfo()
+  const destinationPhotos = cachedCity?.photos || []
+
+  const [itinerary, setItinerary] = useState<ItineraryDay[]>(initialCache?.itinerary || [])
+  const [tips, setTips]           = useState<string[]>(initialCache?.tips || [])
+  const [overview, setOverview]   = useState<string>(initialCache?.overview || '')
+  const [loading, setLoading]     = useState(!initialCache)
+  const [selectedDay, setSelectedDay] = useState<number | 'all'>('all')
 
   useEffect(() => {
     if (!trip) return
 
+    // If plan is already locked in session cache for current trip, do NOT refetch
+    const cachedPlan = getCachedItinerary()
+    if (cachedPlan && cachedPlan.itinerary?.length > 0) {
+      setItinerary(cachedPlan.itinerary || [])
+      setTips(cachedPlan.tips || [])
+      setOverview(cachedPlan.overview || '')
+      setLoading(false)
+      return
+    }
+
     const fetchItinerary = async () => {
       setLoading(true)
       try {
-        const days = getDurationInDays()
+        const days = getDurationInDays() || 3
         const response = await fetch('/api/gemini/itinerary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             destination: trip.destination,
-            days
-          })
+            days,
+            groupType: trip.groupType,
+            startDate: trip.startDate,
+            endDate: trip.endDate,
+          }),
         })
         const data = await response.json()
-        
-        if (data.error) {
-          console.error('API error:', data.error)
-        }
-        
+
         setItinerary(data.itinerary || [])
         setTips(data.tips || [])
         setOverview(data.overview || '')
+        setCachedItinerary(data) // Lock in session cache
       } catch (error) {
         console.error('Error fetching itinerary:', error)
       } finally {
@@ -72,148 +82,254 @@ export default function PlannerPage() {
     }
 
     fetchItinerary()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip?.destination, trip?.startDate, trip?.endDate])
+  }, [trip?.destination, trip?.startDate, trip?.endDate, trip?.groupType, getDurationInDays, getCachedItinerary, setCachedItinerary])
 
-  if (!trip) {
-    return null
-  }
+  if (!trip) return null
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="text-center">
-          <div className="text-4xl mb-4">📅</div>
-          <p className="text-tealgreen text-lg">Generating your itinerary...</p>
-        </div>
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="h-28 bg-slate-200 dark:bg-slate-800 rounded-3xl animate-pulse" />
+        <div className="h-12 bg-slate-200 dark:bg-slate-800 rounded-2xl animate-pulse" />
+        <div className="h-64 bg-slate-200 dark:bg-slate-800 rounded-3xl animate-pulse" />
       </div>
     )
   }
 
+  const daysCount = itinerary.length || getDurationInDays() || 3
+  const displayedDays = selectedDay === 'all'
+    ? itinerary
+    : itinerary.filter((d) => d.day === selectedDay)
+
   return (
-    <div className="max-w-6xl mx-auto space-y-8">
-      {/* Header */}
+    <div className="max-w-5xl mx-auto space-y-6">
+      {/* ── Canva Header Card ── */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-xl p-6 md:p-8 border border-gray-100"
+        className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
-        <h1 className="text-3xl md:text-4xl font-bold mb-2 text-tealgreen">
-          Your {getDurationInDays()}-Day Itinerary
-        </h1>
-        <p className="text-gray-600">
-          AI-generated personalized plan for {trip.destination}
-        </p>
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800 mb-2">
+            📅 Day-by-Day Schedule
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            {trip.destination} Travel Itinerary
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm font-medium mt-1">
+            Personalized {daysCount}-day schedule tailored for your {trip.groupType} trip
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <Link
+            href="/dashboard/gear"
+            className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all"
+          >
+            Check Packing List →
+          </Link>
+          <button
+            onClick={() => window.print()}
+            className="px-4 py-2.5 rounded-xl bg-[#016B61] hover:bg-[#01534B] text-white text-xs font-bold shadow-sm transition-all active:scale-95"
+          >
+            Print / Save PDF
+          </button>
+        </div>
       </motion.div>
 
-      {/* Travel Tips */}
-      {tips.length > 0 && (
+      {/* ── Overview & Quick Advice Banner ── */}
+      {(overview || tips.length > 0) && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="bg-lightblue bg-opacity-20 rounded-xl p-6 border border-lightblue"
+          className="bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/60 rounded-3xl p-6"
         >
-          <h2 className="text-xl font-bold mb-3 text-tealgreen">💡 Travel Tips</h2>
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {tips.map((tip, index) => (
-              <li key={index} className="flex items-start gap-2">
-                <span className="text-coolseablue mt-1">→</span>
-                <span className="text-gray-700 text-sm">{tip}</span>
-              </li>
-            ))}
-          </ul>
+          {overview && (
+            <p className="text-sm font-medium text-teal-950 dark:text-teal-100 leading-relaxed mb-4">
+              {overview}
+            </p>
+          )}
+
+          {tips.length > 0 && (
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300 mb-2">
+                💡 Planner Tips
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-teal-900 dark:text-teal-200 font-medium">
+                {tips.slice(0, 4).map((t, idx) => (
+                  <div key={idx} className="flex items-start gap-2">
+                    <span className="text-teal-600 font-bold">•</span>
+                    <span>{t}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </motion.div>
       )}
 
-      {/* Itinerary Days */}
-      <div className="space-y-6">
-        {itinerary.map((day, index) => (
-          <motion.div
-            key={day.day}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 + index * 0.1 }}
-            className="bg-white rounded-xl border border-gray-100 overflow-hidden"
+      {/* ── Day Filter Pills (Canva Segmented Control) ── */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        <button
+          onClick={() => setSelectedDay('all')}
+          className={`
+            px-4 py-2 rounded-2xl text-xs font-extrabold whitespace-nowrap transition-all duration-150
+            ${selectedDay === 'all'
+              ? 'bg-[#016B61] text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}
+          `}
+        >
+          All Days ({daysCount})
+        </button>
+
+        {itinerary.map((d) => (
+          <button
+            key={d.day}
+            onClick={() => setSelectedDay(d.day)}
+            className={`
+              px-4 py-2 rounded-2xl text-xs font-extrabold whitespace-nowrap transition-all duration-150
+              ${selectedDay === d.day
+                ? 'bg-[#016B61] text-white shadow-sm'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}
+            `}
           >
-            {/* Day Header */}
-            <div className="bg-tealgreen text-white p-4 md:p-6">
-              <h2 className="text-2xl font-bold">Day {day.day}</h2>
-              <p className="text-lightblue text-sm mt-1">{day.title}</p>
-            </div>
-
-            {/* Day Schedule */}
-            <div className="p-6 md:p-8 space-y-6">
-              {/* Activities */}
-              {day.activities?.map((activity, actIndex) => (
-                <div key={actIndex} className="border-l-2 border-coolseablue pl-4">
-                  <div className="flex items-start gap-3 mb-2">
-                    <span className="text-coolseablue font-semibold text-sm min-w-[80px]">
-                      {activity.time}
-                    </span>
-                    <div className="flex-1">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                        {activity.activity}
-                      </h3>
-                      <div className="flex items-center gap-2 text-sm text-gray-600 mb-2">
-                        <span>📍 {activity.location}</span>
-                        <span>•</span>
-                        <span>⏱️ {activity.duration}</span>
-                      </div>
-                      {activity.tips && (
-                        <ul className="mt-2 space-y-1">
-                          {(Array.isArray(activity.tips) ? activity.tips : [activity.tips]).map((tip, tipIndex) => (
-                            <li key={tipIndex} className="text-sm text-gray-700 flex items-start gap-2">
-                              <span className="text-tealgreen">→</span>
-                              <span>{tip}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              {/* Meals */}
-              {day.meals && (
-                <div className="pt-4 border-t border-gray-100">
-                  <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                    <span>🍽️</span>
-                    <span>Meal Suggestions</span>
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="bg-cream bg-opacity-30 rounded-lg p-3">
-                      <p className="text-xs font-semibold text-gray-600 mb-1">🌅 Breakfast</p>
-                      <p className="text-sm text-gray-900">{day.meals.breakfast}</p>
-                    </div>
-                    <div className="bg-cream bg-opacity-30 rounded-lg p-3">
-                      <p className="text-xs font-semibold text-gray-600 mb-1">☀️ Lunch</p>
-                      <p className="text-sm text-gray-900">{day.meals.lunch}</p>
-                    </div>
-                    <div className="bg-cream bg-opacity-30 rounded-lg p-3">
-                      <p className="text-xs font-semibold text-gray-600 mb-1">🌆 Dinner</p>
-                      <p className="text-sm text-gray-900">{day.meals.dinner}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </motion.div>
+            Day {d.day}
+          </button>
         ))}
       </div>
 
-      {/* Footer Note */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.5 }}
-        className="text-center text-gray-600 text-sm py-4"
-      >
-        <p>
-          This is a suggested itinerary. Feel free to customize based on your preferences and pace.
-        </p>
-      </motion.div>
+      {/* ── Itinerary Days Timeline Cards ── */}
+      <div className="space-y-6">
+        <AnimatePresence mode="popLayout">
+          {displayedDays.map((day) => {
+            const dayPhoto = destinationPhotos.length > 0
+              ? destinationPhotos[(day.day - 1) % destinationPhotos.length]
+              : null
+
+            return (
+              <motion.div
+                key={day.day}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                transition={{ duration: 0.25 }}
+                className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
+              >
+                {/* Day Header Banner with Photo Cover */}
+                <div className="relative bg-slate-900 dark:bg-slate-950 text-white overflow-hidden min-h-[90px] flex items-center">
+                  {dayPhoto?.src?.large && (
+                    <div className="absolute inset-0 opacity-25">
+                      <Image
+                        src={dayPhoto.src.large}
+                        alt={dayPhoto.alt || `Day ${day.day}`}
+                        fill
+                        className="object-cover"
+                        sizes="(max-width: 768px) 100vw, 900px"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/80 to-transparent" />
+                    </div>
+                  )}
+                  <div className="relative z-10 w-full p-5 sm:p-6 flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-3">
+                      <span className="w-10 h-10 rounded-2xl bg-[#016B61] text-white font-extrabold text-sm flex items-center justify-center shadow-inner flex-shrink-0">
+                        D{day.day}
+                      </span>
+                      <div>
+                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">Day {day.day}</h2>
+                        <p className="text-slate-300 text-xs sm:text-sm font-medium">{day.title}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-slate-200 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15">
+                      {day.activities?.length || 0} stops planned
+                    </span>
+                  </div>
+                </div>
+
+              {/* Day Content */}
+              <div className="p-6 sm:p-8 space-y-6">
+                {/* Timeline Activities */}
+                <div className="space-y-5">
+                  {day.activities?.map((act, actIdx) => (
+                    <div
+                      key={actIdx}
+                      className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-5 p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 hover:border-teal-300 dark:hover:border-teal-700 transition-colors"
+                    >
+                      {/* Time Pill */}
+                      <div className="flex-shrink-0">
+                        <span className="inline-block px-3 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-200 font-extrabold text-xs">
+                          ⏰ {act.time}
+                        </span>
+                      </div>
+
+                      {/* Details */}
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
+                          {act.activity}
+                        </h3>
+
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
+                          <span>📍 {act.location}</span>
+                          <span>•</span>
+                          <span>⏱️ {act.duration}</span>
+                        </div>
+
+                        {act.tips && (
+                          <div className="mt-2.5 p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
+                            {(Array.isArray(act.tips) ? act.tips : [act.tips]).map((tip, tipIdx) => (
+                              <p key={tipIdx} className="flex items-start gap-1.5">
+                                <span className="text-teal-600 font-bold">💡</span>
+                                <span>{tip}</span>
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Meals Section */}
+                {day.meals && (
+                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-2">
+                      <span>🍽️ Recommended Dining</span>
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-slate-800/70 border border-amber-200/60 dark:border-slate-700">
+                        <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wide">
+                          🌅 Breakfast
+                        </p>
+                        <p className="text-xs font-medium text-slate-800 dark:text-slate-200 mt-1">
+                          {day.meals.breakfast}
+                        </p>
+                      </div>
+
+                      <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-slate-800/70 border border-emerald-200/60 dark:border-slate-700">
+                        <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wide">
+                          ☀️ Lunch
+                        </p>
+                        <p className="text-xs font-medium text-slate-800 dark:text-slate-200 mt-1">
+                          {day.meals.lunch}
+                        </p>
+                      </div>
+
+                      <div className="p-3.5 rounded-2xl bg-purple-50/70 dark:bg-slate-800/70 border border-purple-200/60 dark:border-slate-700">
+                        <p className="text-[11px] font-bold text-purple-800 dark:text-purple-300 uppercase tracking-wide">
+                          🌆 Dinner
+                        </p>
+                        <p className="text-xs font-medium text-slate-800 dark:text-slate-200 mt-1">
+                          {day.meals.dinner}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )
+        })}
+        </AnimatePresence>
+      </div>
     </div>
   )
 }

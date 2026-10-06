@@ -103,7 +103,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const signInWithGoogle = async () => {
     if (!firebaseEnabled || !auth) {
-      throw new Error('Firebase authentication is not available in development mode')
+      console.log('🔧 Mock Google sign in')
+      const mockUser = {
+        uid: 'dev-google-123',
+        email: 'traveler@bagitup.app',
+        displayName: 'BagitUp Explorer',
+        photoURL: null,
+      }
+      localStorage.setItem('mockUser', JSON.stringify(mockUser))
+      setUser(mockUser as any)
+      setToken('mock-token-dev')
+      return
     }
     const provider = new GoogleAuthProvider()
     try {

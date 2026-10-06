@@ -18,7 +18,7 @@ export const recommendationController = {
       }
 
       // Check service availability
-      const { groq, gemini, redis } = RecommendationService.isAvailable()
+      const { groq, gemini } = RecommendationService.isAvailable()
       if (!groq && !gemini) {
         return res.status(503).json({
           message: 'AI recommendation service is not available. Please configure GROQ_API_KEY or GEMINI_API_KEY.',
@@ -58,7 +58,7 @@ export const recommendationController = {
         travelStyle: trip.preferences?.travelStyle,
       }
 
-      const { recommendations, cacheKey, fromCache } = await RecommendationService.getTripRecommendations(tripDetails)
+      const { recommendations } = await RecommendationService.getTripRecommendations(tripDetails)
 
       // Parse the AI response
       const parsedItems = RecommendationService.parseRecommendations(recommendations)
@@ -107,7 +107,6 @@ export const recommendationController = {
             products: validProducts,
             aiPrompt: JSON.stringify(tripDetails),
             aiResponse: recommendationsString,
-            cacheKey,
             expiresAt,
           },
           { new: true }
@@ -119,7 +118,6 @@ export const recommendationController = {
           products: validProducts,
           aiPrompt: JSON.stringify(tripDetails),
           aiResponse: recommendationsString,
-          cacheKey,
           expiresAt,
         })
         await recommendation.save()
@@ -133,11 +131,9 @@ export const recommendationController = {
 
       res.json({
         success: true,
-        fromCache,
-        redisAvailable: redis,
         recommendation,
         unmatchedItems: parsedItems.filter((_, i) => matchedProducts[i] === null),
-        message: fromCache ? 'Generated from cached AI response' : 'Generated new AI recommendations',
+        message: 'Generated new AI recommendations',
       })
     } catch (error) {
       next(error)

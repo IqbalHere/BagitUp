@@ -34,31 +34,41 @@ export class GroqService {
       throw new Error('Groq API is not configured. Please set GROQ_API_KEY environment variable.')
     }
 
-    const {
-      model = 'llama-3.3-70b-versatile', // Fast and powerful
-      temperature = 0.7,
-      maxTokens = 2048,
-    } = options
+    const candidateModels = [
+      options.model || 'qwen/qwen3.8-27b',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'allam-2-7b',
+      'llama-3.1-8b-instant',
+    ]
 
-    console.log(`🤖 Calling Groq AI (${model})...`)
+    const temperature = options.temperature ?? 0.7
+    const maxTokens = options.maxTokens ?? 2048
 
-    try {
-      const completion = await groq.chat.completions.create({
-        messages,
-        model,
-        temperature,
-        max_tokens: maxTokens,
-        response_format: { type: 'json_object' }, // Force JSON response
-      })
+    let lastError: any = null
 
-      const response = completion.choices[0]?.message?.content || ''
-      console.log('✅ Groq AI response received')
-      
-      return response
-    } catch (error: any) {
-      console.error('❌ Groq API error:', error.message)
-      throw new Error(`Groq API failed: ${error.message}`)
+    for (const model of candidateModels) {
+      try {
+        console.log(`🤖 Calling Groq AI (${model})...`)
+        const completion = await groq.chat.completions.create({
+          messages,
+          model,
+          temperature,
+          max_tokens: maxTokens,
+          response_format: { type: 'json_object' },
+        })
+
+        const response = completion.choices[0]?.message?.content || ''
+        console.log(`✅ Groq AI response received using ${model}`)
+        return response
+      } catch (error: any) {
+        lastError = error
+        console.warn(`⚠️ Groq model ${model} failed: ${error.message}, trying next...`)
+      }
     }
+
+    console.error('❌ All Groq models failed:', lastError?.message)
+    throw new Error(`Groq API failed: ${lastError?.message || 'Unknown error'}`)
   }
 
   /**
@@ -77,7 +87,7 @@ export class GroqService {
     ]
 
     return await this.chat(messages, {
-      model: 'llama-3.3-70b-versatile', // Best balance of speed and quality
+      model: 'llama-3.1-8b-instant', // Fast and reliable
       temperature: 0.7,
       maxTokens: 2048,
     })

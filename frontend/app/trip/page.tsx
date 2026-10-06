@@ -4,258 +4,268 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/context/AuthContext'
 import { useTrip } from '@/lib/context/TripContext'
-import { motion } from 'framer-motion'
-import Image from 'next/image'
+import { motion, AnimatePresence } from 'framer-motion'
+import Link from 'next/link'
+
+type GroupType = 'solo' | 'couple' | 'family' | 'friends' | 'business'
+
+const GROUP_TYPES = [
+  { value: 'solo'     as GroupType, label: 'Solo Traveler', icon: '🧳', desc: 'Just me exploring' },
+  { value: 'couple'   as GroupType, label: 'Couple Trip',   icon: '💑', desc: 'Romantic getaway' },
+  { value: 'family'   as GroupType, label: 'Family Vacation',icon: '👨‍👩‍👧‍👦', desc: 'Fun with kids & adults' },
+  { value: 'friends'  as GroupType, label: 'With Friends',  icon: '👥', desc: 'Squad adventure' },
+  { value: 'business' as GroupType, label: 'Work & Travel', icon: '💼', desc: 'Business / Bleisure' },
+]
+
+const POPULAR_DESTINATIONS = [
+  { name: 'Tokyo', flag: '🗼' },
+  { name: 'Paris', flag: '🥐' },
+  { name: 'Bali', flag: '🌴' },
+  { name: 'New York', flag: '🗽' },
+  { name: 'London', flag: '🎡' },
+  { name: 'Rome', flag: '🏛️' },
+]
+
+const today = new Date().toISOString().split('T')[0]
 
 export default function TripPage() {
   const { user, loading: authLoading } = useAuth()
-  const { setTrip, trip } = useTrip()
-  const router = useRouter()
-  const [scrollY, setScrollY] = useState(0)
-  
-  const [destination, setDestination] = useState(trip?.destination || '')
-  const [startDate, setStartDate] = useState(trip?.startDate || '')
-  const [endDate, setEndDate] = useState(trip?.endDate || '')
-  const [groupType, setGroupType] = useState<'solo' | 'couple' | 'family' | 'friends' | 'business'>(
-    trip?.groupType || 'solo'
-  )
-  const [error, setError] = useState('')
+  const { setTrip, trip, clearSessionCache } = useTrip()
+  const router                         = useRouter()
+
+  const [destination, setDestination]  = useState(trip?.destination ?? '')
+  const [startDate, setStartDate]      = useState(trip?.startDate ?? '')
+  const [endDate, setEndDate]          = useState(trip?.endDate ?? '')
+  const [groupType, setGroupType]      = useState<GroupType>(trip?.groupType ?? 'solo')
+  const [error, setError]              = useState('')
+  const [loading, setLoading]          = useState(false)
 
   useEffect(() => {
-    if (!authLoading && !user) {
-      router.push('/auth')
-    }
+    if (!authLoading && !user) router.push('/auth')
   }, [authLoading, user, router])
 
-  useEffect(() => {
-    const handleScroll = () => setScrollY(window.scrollY)
-    window.addEventListener('scroll', handleScroll)
-    return () => window.removeEventListener('scroll', handleScroll)
-  }, [])
+  // Calculate duration preview
+  const daysDiff = (() => {
+    if (!startDate || !endDate) return null
+    const start = new Date(startDate)
+    const end = new Date(endDate)
+    const diff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+    return diff >= 0 ? diff + 1 : null
+  })()
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    // Validation
-    if (!destination.trim()) {
-      setError('Please enter a destination')
-      return
-    }
-    if (!startDate) {
-      setError('Please select a start date')
-      return
-    }
-    if (!endDate) {
-      setError('Please select an end date')
-      return
-    }
-
     const start = new Date(startDate)
-    const end = new Date(endDate)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
+    const end   = new Date(endDate)
+    const now   = new Date(); now.setHours(0, 0, 0, 0)
 
-    if (start < today) {
-      setError('Start date cannot be in the past')
-      return
-    }
-    if (end < start) {
-      setError('End date must be after start date')
-      return
-    }
+    if (!destination.trim()) return setError('Please choose or type your destination.')
+    if (!startDate)           return setError('Please select a start date.')
+    if (!endDate)             return setError('Please select an end date.')
+    if (start < now)          return setError('Start date cannot be in the past.')
+    if (end < start)          return setError('End date must be after the start date.')
 
-    // Save trip data
-    setTrip({
-      destination: destination.trim(),
-      startDate,
-      endDate,
-      groupType,
-    })
-
-    // Redirect to loading page
+    setLoading(true)
+    clearSessionCache()
+    setTrip({ destination: destination.trim(), startDate, endDate, groupType })
     router.push('/loading-trip')
   }
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-cream flex items-center justify-center">
-        <p className="text-tealgreen text-xl">Loading...</p>
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <div className="w-10 h-10 rounded-full border-3 border-teal-600 border-t-transparent animate-spin" />
       </div>
     )
   }
 
-  if (!user) {
-    return null
-  }
-
-  const groupTypes = [
-    { value: 'solo', label: 'Solo Travel', icon: '🧳' },
-    { value: 'couple', label: 'Couple', icon: '💑' },
-    { value: 'family', label: 'Family', icon: '👨‍👩‍👧‍👦' },
-    { value: 'friends', label: 'Friends', icon: '👥' },
-    { value: 'business', label: 'Business', icon: '💼' },
-  ]
-
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden px-4 py-12">
-      {/* Background Image with Parallax */}
-      <div className="fixed inset-0 -z-10">
-        <div 
-          className="absolute inset-0"
-          style={{ transform: `translateY(${scrollY * 0.5}px)` }}
-        >
-          <Image
-            src="/hero-background.jpg"
-            alt="Adventure Background"
-            fill
-            className="object-cover"
-            priority
-            quality={90}
-          />
+    <main className="min-h-screen bg-slate-50 dark:bg-slate-950 px-4 py-8 md:py-14 transition-colors">
+      <div className="max-w-2xl mx-auto">
+        {/* Top Header & Breadcrumb */}
+        <div className="flex items-center justify-between mb-6">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300 transition-colors"
+          >
+            ← Home
+          </Link>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-200">
+            Step 1 of 2 • Trip Setup
+          </span>
         </div>
-        
-        {/* Animated Gradient Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-br from-[#4FC3F7]/25 via-[#81C784]/25 to-[#0288D1]/25 animate-gradient" />
-        
-        {/* Light Overlay for Readability */}
-        <div className="absolute inset-0 bg-white/8 backdrop-blur-[1px]" />
-      </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-2xl"
-      >
-        <div className="bg-white/15 backdrop-blur-xl border border-white/20 rounded-2xl shadow-2xl p-6 md:p-8 lg:p-12">
-          <motion.h1
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2 }}
-            className="text-2xl md:text-3xl lg:text-4xl font-bold text-black drop-shadow-lg mb-2 text-center leading-relaxed"
-          >
-            Plan Your Trip
-          </motion.h1>
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            className="text-black drop-shadow text-center mb-6 md:mb-8 font-medium text-sm md:text-base leading-relaxed"
-          >
-            Tell us about your journey and we&apos;ll create a personalized plan
-          </motion.p>
-
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-red-500/20 backdrop-blur-sm border border-red-400/50 text-black px-4 py-3 rounded-lg mb-6 text-center shadow-lg"
-            >
-              {error}
-            </motion.div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Destination */}
-            <motion.div
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.4 }}
-            >
-              <label htmlFor="destination" className="block text-xs md:text-sm font-medium text-black drop-shadow mb-2">
-                Where are you going? <span className="text-red-600">*</span>
-              </label>
-              <input
-                type="text"
-                id="destination"
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder="e.g., Paris, Tokyo, New York"
-                className="w-full px-4 py-2 md:py-3 bg-white/20 backdrop-blur-md border border-white/20 text-black placeholder-black/50 rounded-lg focus:ring-2 focus:ring-[#4FC3F7] focus:bg-white/25 outline-none transition-all text-sm md:text-base"
-              />
-            </motion.div>
-
-            {/* Date Range */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.5 }}
-              >
-                <label htmlFor="startDate" className="block text-xs md:text-sm font-medium text-black drop-shadow mb-2">
-                  Start Date <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="date"
-                  id="startDate"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  min={new Date().toISOString().split('T')[0]}
-                  className="w-full px-4 py-2 md:py-3 bg-white/20 backdrop-blur-md border border-white/20 text-black rounded-lg focus:ring-2 focus:ring-[#4FC3F7] focus:bg-white/25 outline-none transition-all [color-scheme:light] text-sm md:text-base"
-                />
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.5 }}
-              >
-                <label htmlFor="endDate" className="block text-xs md:text-sm font-medium text-black drop-shadow mb-2">
-                  End Date <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="date"
-                  id="endDate"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  min={startDate || new Date().toISOString().split('T')[0]}
-                  className="w-full px-4 py-2 md:py-3 bg-white/20 backdrop-blur-md border border-white/20 text-black rounded-lg focus:ring-2 focus:ring-[#4FC3F7] focus:bg-white/25 outline-none transition-all [color-scheme:light] text-sm md:text-base"
-                />
-              </motion.div>
+        {/* Canva Professional Elevated Card */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: 'easeOut' }}
+          className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xl p-6 sm:p-10"
+        >
+          {/* Header */}
+          <div className="text-center mb-8">
+            <div className="w-16 h-16 bg-teal-50 dark:bg-teal-950/60 border border-teal-100 dark:border-teal-800/80 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 shadow-sm">
+              🗺️
             </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Where to next?
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 text-sm sm:text-base mt-2 font-medium">
+              Tell us your destination and dates. Our AI will build your custom guide, packing list & itinerary.
+            </p>
+          </div>
 
-            {/* Group Type */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.6 }}
-            >
-              <label className="block text-xs md:text-sm font-medium text-black drop-shadow mb-3">
-                Who&apos;s traveling? <span className="text-red-600">*</span>
+          {/* Error Banner */}
+          <AnimatePresence>
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mb-6 p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-sm font-semibold flex items-center gap-3"
+                role="alert"
+              >
+                <span className="text-lg">⚠️</span>
+                <span>{error}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+            {/* Destination Input */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+                Destination City or Region
+                <span className="text-rose-500 ml-1">*</span>
               </label>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3">
-                {groupTypes.map((type) => (
+              <div className="relative">
+                <input
+                  type="text"
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="e.g. Kyoto, Barcelona, Reykjavik, Honolulu"
+                  required
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium text-base focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white dark:focus:bg-slate-900 transition-all placeholder:text-slate-400"
+                />
+              </div>
+
+              {/* Popular destination chips */}
+              <div className="mt-3 flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-slate-400">Popular:</span>
+                {POPULAR_DESTINATIONS.map((pop) => (
                   <button
-                    key={type.value}
+                    key={pop.name}
                     type="button"
-                    onClick={() => setGroupType(type.value as any)}
-                    className={`p-3 md:p-4 rounded-lg border-2 transition-all text-center backdrop-blur-md ${
-                      groupType === type.value
-                        ? 'border-[#4FC3F7] bg-[#4FC3F7]/30 text-black shadow-lg scale-105'
-                        : 'border-white/20 bg-white/10 hover:bg-white/20 hover:border-[#81C784] text-black'
-                    }`}
+                    onClick={() => setDestination(pop.name)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 hover:text-teal-700 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-all border border-transparent hover:border-teal-200 dark:hover:border-teal-700 active:scale-95"
                   >
-                    <div className="text-xl md:text-2xl mb-1">{type.icon}</div>
-                    <div className="text-[10px] md:text-xs font-medium leading-tight">{type.label}</div>
+                    <span>{pop.flag}</span>
+                    <span>{pop.name}</span>
                   </button>
                 ))}
               </div>
-            </motion.div>
+            </div>
+
+            {/* Date Range */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  Travel Dates
+                  <span className="text-rose-500 ml-1">*</span>
+                </label>
+                {daysDiff !== null && (
+                  <span className="text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 px-2.5 py-0.5 rounded-full border border-teal-200 dark:border-teal-800">
+                    ⏱️ {daysDiff} {daysDiff === 1 ? 'day' : 'days'} total
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                <div>
+                  <span className="text-xs font-medium text-slate-500 block mb-1">Departure</span>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    min={today}
+                    required
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white dark:focus:bg-slate-900 transition-all"
+                  />
+                </div>
+                <div>
+                  <span className="text-xs font-medium text-slate-500 block mb-1">Return</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    min={startDate || today}
+                    required
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white dark:focus:bg-slate-900 transition-all"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Travel Group Type */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+                Who Is Traveling?
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {GROUP_TYPES.map((g) => {
+                  const isSelected = groupType === g.value
+                  return (
+                    <button
+                      key={g.value}
+                      type="button"
+                      onClick={() => setGroupType(g.value)}
+                      className={`
+                        p-3.5 rounded-2xl text-left border-2 transition-all duration-150 flex flex-col justify-between
+                        ${isSelected
+                          ? 'border-[#016B61] bg-teal-50/80 dark:bg-teal-950/40 text-[#016B61] dark:text-teal-200 shadow-sm'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200'}
+                      `}
+                    >
+                      <div className="flex items-center justify-between w-full mb-1">
+                        <span className="text-2xl">{g.icon}</span>
+                        {isSelected && (
+                          <span className="w-5 h-5 rounded-full bg-[#016B61] text-white flex items-center justify-center text-[10px] font-bold">
+                            ✓
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-bold text-xs sm:text-sm mt-1">{g.label}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-normal leading-tight mt-0.5">
+                        {g.desc}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
 
             {/* Submit Button */}
-            <motion.button
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.7 }}
-              type="submit"
-              className="w-full bg-gradient-to-r from-[#4FC3F7] to-[#0288D1] text-white py-3 md:py-4 rounded-lg font-semibold text-base md:text-lg hover:shadow-xl hover:scale-105 transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-[#4FC3F7] border border-white/20"
-            >
-              Start Planning →
-            </motion.button>
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-4 px-6 rounded-2xl bg-[#016B61] hover:bg-[#01534B] text-white font-extrabold text-base shadow-lg hover:shadow-xl transition-all active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {loading ? (
+                  <span>Generating your itinerary...</span>
+                ) : (
+                  <>
+                    <span>Generate My Travel Plan</span>
+                    <span className="text-xl">✨</span>
+                  </>
+                )}
+              </button>
+            </div>
           </form>
-        </div>
-      </motion.div>
-    </div>
+        </motion.div>
+      </div>
+    </main>
   )
 }

@@ -1,61 +1,83 @@
 'use client'
 
-interface SkeletonProps {
-  className?: string
-  variant?: 'text' | 'rect' | 'circle'
-  width?: string
+import { HTMLAttributes } from 'react'
+
+interface SkeletonProps extends HTMLAttributes<HTMLDivElement> {
   height?: string
+  width?: string
+  rounded?: string
+  lines?: number   // for text skeleton
 }
 
-export default function Skeleton({
+/** Single skeleton block */
+function Skeleton({
+  height    = 'h-4',
+  width     = 'w-full',
+  rounded   = 'rounded-lg',
   className = '',
-  variant = 'rect',
-  width,
-  height,
+  ...props
 }: SkeletonProps) {
-  const baseStyles = 'animate-shimmer bg-gradient-to-r from-gray-200 via-gray-300 to-gray-200 dark:from-gray-700 dark:via-gray-600 dark:to-gray-700 bg-[length:1000px_100%]'
-  
-  const variantStyles = {
-    text: 'h-4 rounded',
-    rect: 'rounded-lg',
-    circle: 'rounded-full',
-  }
-
-  const style: React.CSSProperties = {
-    width: width || (variant === 'circle' ? height : '100%'),
-    height: height || (variant === 'text' ? '1rem' : '100px'),
-  }
-
   return (
     <div
-      className={`${baseStyles} ${variantStyles[variant]} ${className}`}
-      style={style}
+      className={`skeleton ${height} ${width} ${rounded} ${className}`}
+      aria-hidden="true"
+      {...props}
     />
   )
 }
 
-export function ProductSkeleton() {
+/** Multi-line text skeleton */
+function SkeletonText({
+  lines   = 3,
+  className = '',
+}: { lines?: number; className?: string }) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg">
-      <Skeleton variant="rect" height="200px" className="mb-4" />
-      <Skeleton variant="text" className="mb-2" />
-      <Skeleton variant="text" width="60%" className="mb-4" />
-      <Skeleton variant="text" width="40%" />
+    <div className={`space-y-2 ${className}`} aria-hidden="true">
+      {Array.from({ length: lines }).map((_, i) => (
+        <Skeleton
+          key={i}
+          width={i === lines - 1 ? 'w-4/5' : 'w-full'}
+        />
+      ))}
     </div>
   )
 }
 
-export function TripSkeleton() {
+/** Card-shaped skeleton */
+function SkeletonCard({ className = '' }: { className?: string }) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg">
-      <div className="flex items-center gap-4 mb-4">
-        <Skeleton variant="circle" width="50px" height="50px" />
-        <div className="flex-1">
-          <Skeleton variant="text" width="70%" className="mb-2" />
-          <Skeleton variant="text" width="40%" />
+    <div className={`rounded-2xl border border-gray-100 overflow-hidden ${className}`} aria-hidden="true">
+      <Skeleton height="h-48" rounded="rounded-none" />
+      <div className="p-5 space-y-3">
+        <Skeleton width="w-2/3" />
+        <SkeletonText lines={2} />
+        <div className="flex gap-2">
+          <Skeleton width="w-16" height="h-6" rounded="rounded-full" />
+          <Skeleton width="w-16" height="h-6" rounded="rounded-full" />
         </div>
       </div>
-      <Skeleton variant="rect" height="100px" />
     </div>
   )
 }
+
+/** Image gallery skeleton */
+function SkeletonGallery({ count = 4 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3" aria-hidden="true">
+      {Array.from({ length: count }).map((_, i) => (
+        <Skeleton key={i} height="h-40" rounded="rounded-xl" />
+      ))}
+    </div>
+  )
+}
+
+/** Hero/banner skeleton */
+function SkeletonHero({ className = '' }: { className?: string }) {
+  return (
+    <div className={`rounded-2xl overflow-hidden ${className}`} aria-hidden="true">
+      <Skeleton height="h-64 md:h-96" rounded="rounded-none" />
+    </div>
+  )
+}
+
+export { Skeleton, SkeletonText, SkeletonCard, SkeletonGallery, SkeletonHero }

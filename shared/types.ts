@@ -58,7 +58,6 @@ export interface Recommendation {
   }>
   aiPrompt: string
   aiResponse: string
-  cacheKey?: string
   expiresAt?: string
   createdAt: string
   updatedAt: string

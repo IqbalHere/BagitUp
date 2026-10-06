@@ -10,7 +10,6 @@ export interface IRecommendation extends Document {
   }>
   aiPrompt: string
   aiResponse: string
-  cacheKey?: string
   expiresAt?: Date
   createdAt: Date
   updatedAt: Date
@@ -52,10 +51,6 @@ const RecommendationSchema: Schema = new Schema(
     aiResponse: {
       type: String,
       required: true,
-    },
-    cacheKey: {
-      type: String,
-      index: true,
     },
     expiresAt: {
       type: Date,
